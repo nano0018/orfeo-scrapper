@@ -5,7 +5,6 @@ Descarga los PDF de los radicados de salida de un mes desde una instancia de Orf
 ## Requisitos
 
 - Python 3.11 o superior.
-- Windows (la ruta de salida por defecto es `C:\ORF_TMP`).
 - Acceso a Orfeo con usuario y clave.
 
 ## Instalación
