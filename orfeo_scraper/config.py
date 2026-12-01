@@ -6,7 +6,6 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-DEFAULT_BASE_URL = "https://orfeo.example.gov.co/orfeo/"
 DEFAULT_OUTPUT_ROOT = r"C:\ORF_TMP"
 
 
@@ -29,16 +28,20 @@ def load_settings(env_file: str | Path | None = None) -> Settings:
     elif Path(env_file).exists():
         load_dotenv(env_file)
 
+    base_url = os.environ.get("ORFEO_BASE_URL", "").strip()
     user = os.environ.get("ORFEO_USER", "").strip()
     password = os.environ.get("ORFEO_PASS", "")
-    missing = [n for n, v in (("ORFEO_USER", user), ("ORFEO_PASS", password)) if not v]
+    missing = [
+        n
+        for n, v in (("ORFEO_BASE_URL", base_url), ("ORFEO_USER", user), ("ORFEO_PASS", password))
+        if not v
+    ]
     if missing:
         raise ConfigError(
             f"Faltan variables de entorno: {', '.join(missing)}. "
             "Defínelas en .env (ver .env.example)."
         )
 
-    base_url = os.environ.get("ORFEO_BASE_URL", "").strip() or DEFAULT_BASE_URL
     if not base_url.endswith("/"):
         base_url += "/"
     output_root = Path(os.environ.get("OUTPUT_ROOT", "").strip() or DEFAULT_OUTPUT_ROOT)
