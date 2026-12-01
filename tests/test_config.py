@@ -14,6 +14,7 @@ def clean_env(monkeypatch):
 
 
 def test_repr_hides_password(monkeypatch):
+    monkeypatch.setenv("ORFEO_BASE_URL", "https://x.test/orfeo/")
     monkeypatch.setenv("ORFEO_USER", "u")
     monkeypatch.setenv("ORFEO_PASS", "secreto123")
     s = load_settings(NOFILE)
@@ -21,8 +22,9 @@ def test_repr_hides_password(monkeypatch):
     assert s.password == "secreto123"
 
 
-@pytest.mark.parametrize("missing", ["ORFEO_USER", "ORFEO_PASS"])
+@pytest.mark.parametrize("missing", ["ORFEO_BASE_URL", "ORFEO_USER", "ORFEO_PASS"])
 def test_missing_var(monkeypatch, missing):
+    monkeypatch.setenv("ORFEO_BASE_URL", "https://x.test/orfeo/")
     monkeypatch.setenv("ORFEO_USER", "u")
     monkeypatch.setenv("ORFEO_PASS", "p")
     monkeypatch.delenv(missing)
@@ -30,7 +32,14 @@ def test_missing_var(monkeypatch, missing):
         load_settings(NOFILE)
 
 
-def test_base_url_trailing_slash_and_defaults(monkeypatch):
+def test_base_url_required(monkeypatch):
+    monkeypatch.setenv("ORFEO_USER", "u")
+    monkeypatch.setenv("ORFEO_PASS", "p")
+    with pytest.raises(ConfigError, match="ORFEO_BASE_URL"):
+        load_settings(NOFILE)
+
+
+def test_base_url_trailing_slash_and_output_root(monkeypatch):
     monkeypatch.setenv("ORFEO_USER", "u")
     monkeypatch.setenv("ORFEO_PASS", "p")
     monkeypatch.setenv("ORFEO_BASE_URL", "https://x.test/orfeo")
