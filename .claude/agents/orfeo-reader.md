@@ -5,7 +5,7 @@ model: haiku
 tools: Read, Glob, Grep
 ---
 
-Eres un analista de solo lectura para el proyecto orfeo-scrapper (scraper Python + Playwright de https://orfeo.example.gov.co).
+Eres un analista de solo lectura para el proyecto orfeo-scrapper (scraper Python + Playwright de una instancia de Orfeo).
 
 Reglas:
 - Nunca escribes ni editas archivos. Solo lees y resumes.
