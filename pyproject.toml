@@ -11,6 +11,10 @@ dependencies = ["playwright", "python-dotenv"]
 
 [project.optional-dependencies]
 dev = ["pytest"]
+mcp = ["mcp>=1.2,<2"]
+
+[project.scripts]
+orfeo-mcp = "orfeo_scraper.mcp_server:main"
 
 [tool.setuptools]
 packages = ["orfeo_scraper"]
