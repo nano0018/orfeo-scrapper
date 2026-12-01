@@ -3,20 +3,17 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
-import time
-from collections import Counter
 from datetime import date
 from pathlib import Path
 from typing import Any, Callable
 
 from playwright.sync_api import sync_playwright
 
-from orfeo_scraper.auth import BANDEJA_PATH, LoginError, SessionExpired, is_logged_in, login
-from orfeo_scraper.bandeja import RadicadoRow, iter_radicados_mes
-from orfeo_scraper.config import ConfigError, Settings, load_settings
-from orfeo_scraper.download import DownloadResult, download_radicado, write_summary
-from orfeo_scraper.filters import output_dir
+from orfeo_scraper import service
+from orfeo_scraper.auth import BANDEJA_PATH, LoginError, SessionExpired, login
+from orfeo_scraper.config import ConfigError, load_settings
 from orfeo_scraper.radicado import candidate_urls
+from orfeo_scraper.service import run_downloads  # noqa: F401  (reexport)
 
 log = logging.getLogger("orfeo_scraper")
 
@@ -56,18 +53,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _cmd_check_login(args: argparse.Namespace) -> int:
     settings = load_settings()
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=not args.headed)
-        try:
-            page = browser.new_page()
-            try:
-                login(page, settings)
-                ok = is_logged_in(page, settings)
-            except LoginError as exc:
-                log.error("%s", exc)
-                ok = False
-        finally:
-            browser.close()
+    ok = service.check_login(settings, headed=args.headed)
     print("Login OK" if ok else "Login FALLÓ")
     return 0 if ok else 1
 
@@ -167,93 +153,32 @@ def _cmd_recon(args: argparse.Namespace) -> int:
     return 0
 
 
-def _download_one(
-    request: Any,
-    settings: Settings,
-    row: RadicadoRow,
-    dest: Path,
-    relogin: Callable[[], None],
-) -> DownloadResult:
-    """Descarga un radicado; ante SessionExpired reloguea una vez y reintenta.
-
-    Si el segundo intento también expira, propaga SessionExpired.
-    """
-    try:
-        return download_radicado(request, settings.base_url, row, dest)
-    except SessionExpired:
-        log.warning("Sesión expirada; reintentando login")
-        relogin()
-        return download_radicado(request, settings.base_url, row, dest)
-
-
-def run_downloads(
-    request: Any,
-    settings: Settings,
-    rows: list[RadicadoRow],
-    dest: Path,
-    relogin: Callable[[], None],
-    delay: float = 0.0,
-) -> tuple[list[DownloadResult], bool]:
-    """Devuelve (resultados, abortado)."""
-    results: list[DownloadResult] = []
-    for i, row in enumerate(rows):
-        try:
-            results.append(_download_one(request, settings, row, dest, relogin))
-        except SessionExpired:
-            log.error("Sesión expirada tras re-login; se aborta la corrida")
-            return results, True
-        except Exception as exc:  # noqa: BLE001
-            log.error("Radicado %s falló: %s", row.radicado, exc)
-            results.append(DownloadResult(row.radicado, row.fecha, "", "error", str(exc)))
-        if delay > 0 and i < len(rows) - 1:
-            time.sleep(delay)
-    return results, False
-
-
 def _cmd_download(args: argparse.Namespace) -> int:
     settings = load_settings()
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=not args.headed)
-        try:
-            page = browser.new_page()
-            try:
-                login(page, settings)
-                ok = is_logged_in(page, settings)
-            except LoginError as exc:
-                log.error("%s", exc)
-                ok = False
-            if not ok:
-                print("Login FALLÓ")
-                return 1
-            request = page.context.request
-            try:
-                rows = iter_radicados_mes(request, settings.base_url, args.anio, args.mes)
-            except SessionExpired:
-                print("Sesión expirada al listar la bandeja", file=sys.stderr)
-                return 1
-            print(f"{len(rows)} radicados en {args.anio:04d}-{args.mes:02d}")
-
-            if args.dry_run:
-                for row in rows:
-                    first = candidate_urls(settings.base_url, row)[0]
-                    print(f"{row.radicado}	{row.fecha}	{first}")
-                return 0
-
-            dest = output_dir(settings.output_root, args.anio, args.mes)
-            dest.mkdir(parents=True, exist_ok=True)
-
-            def relogin() -> None:
-                login(page, settings)
-
-            results, aborted = run_downloads(request, settings, rows, dest, relogin, args.delay)
-        finally:
-            browser.close()
-    write_summary(results, dest)
-    counts = Counter(r.estado for r in results)
+    announce = lambda n: print(f"{n} radicados en {args.anio:04d}-{args.mes:02d}")  # noqa: E731
+    try:
+        if args.dry_run:
+            rows = service.list_month(settings, args.anio, args.mes, headed=args.headed)
+            announce(len(rows))
+            for row in rows:
+                first = candidate_urls(settings.base_url, row)[0]
+                print(f"{row.radicado}	{row.fecha}	{first}")
+            return 0
+        report = service.download_month(
+            settings, args.anio, args.mes, headed=args.headed, delay=args.delay, on_listed=announce
+        )
+    except LoginError as exc:
+        log.error("%s", exc)
+        print("Login FALLÓ")
+        return 1
+    except SessionExpired:
+        print("Sesión expirada al listar la bandeja", file=sys.stderr)
+        return 1
+    counts = report.conteo
     for estado in ("descargado", "existente", "no_encontrado", "error"):
         print(f"{estado}: {counts.get(estado, 0)}")
-    print(f"Carpeta: {dest}")
-    if aborted:
+    print(f"Carpeta: {report.carpeta}")
+    if report.abortado:
         print("Corrida abortada por sesión expirada (resumen parcial)", file=sys.stderr)
         return 3
     return 3 if counts.get("error") or counts.get("no_encontrado") else 0
