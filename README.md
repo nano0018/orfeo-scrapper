@@ -47,6 +47,38 @@ Copia `.env.example` a `.env` y completa:
 - `--delay` son los segundos de espera entre radicados.
 - `recon` guarda HTML de diagnóstico en `recon/`. Esa carpeta no se versiona y contiene datos reales.
 
+## Uso desde Claude Desktop (MCP)
+
+Instala el extra MCP:
+
+```
+.venv\Scripts\python -m pip install -e .[mcp]
+```
+
+Abre la configuración desde Claude Desktop en Settings → Developer → Edit Config (la ruta varía según la instalación) y agrega la entrada `orfeo` dentro de `mcpServers`, cambiando las rutas por las de tu equipo:
+
+```json
+{
+  "mcpServers": {
+    "orfeo": {
+      "command": "C:\\ruta\\a\\orfeo-scrapper\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "orfeo_scraper.mcp_server"],
+      "env": { "ORFEO_ENV_FILE": "C:\\ruta\\a\\orfeo-scrapper\\.env" }
+    }
+  }
+}
+```
+
+Reinicia Claude Desktop. Verás tres herramientas:
+
+- `verificar_login`: comprueba que las credenciales permiten entrar a Orfeo.
+- `listar_radicados(mes, anio?)`: lista los radicados de salida del mes sin descargar.
+- `descargar_mes(mes, anio?)`: descarga los PDF del mes y devuelve carpeta, conteo por estado y fallidos.
+
+Ejemplo de pedido: "descarga los radicados de salida de octubre".
+
+`anio` es opcional y por defecto es el año actual. Solo se ejecuta una tarea a la vez. Si `ORFEO_ENV_FILE` no está definida, se busca `.env` en el directorio actual y luego en la raíz del proyecto.
+
 ## Salida
 
 Cada corrida escribe en `<OUTPUT_ROOT>\AAAA-MM-R\`:
@@ -82,4 +114,6 @@ Los tests no usan red. Los marcados con `-m live` usan credenciales reales de `.
 - `orfeo_scraper/radicado.py`: genera las URL candidatas de descarga de cada radicado.
 - `orfeo_scraper/download.py`: descarga cada PDF, valida el contenido y escribe `resumen.csv`.
 - `orfeo_scraper/filters.py`: funciones puras de rutas, fechas, radicados y validación de PDF.
+- `orfeo_scraper/service.py`: orquestación reutilizable (login, listado, descarga del mes).
+- `orfeo_scraper/mcp_server.py`: servidor MCP (stdio) para Claude Desktop.
 - `orfeo_scraper/cli.py`: comandos de la CLI (`check-login`, `download`, `recon`).
