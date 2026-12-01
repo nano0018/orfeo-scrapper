@@ -6,6 +6,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUTPUT_ROOT = r"C:\ORF_TMP"
 
 
@@ -21,12 +22,22 @@ class Settings:
     output_root: Path
 
 
+def _resolve_env_file(env_file: str | Path | None) -> Path | None:
+    """Explícito > ORFEO_ENV_FILE > ./.env > .env en la raíz del proyecto."""
+    if env_file is not None:
+        path = Path(env_file)
+        return path if path.exists() else None
+    from_env = os.environ.get("ORFEO_ENV_FILE", "").strip()
+    candidates = [Path(from_env)] if from_env else []
+    candidates += [Path.cwd() / ".env", PROJECT_ROOT / ".env"]
+    return next((c for c in candidates if c.is_file()), None)
+
+
 def load_settings(env_file: str | Path | None = None) -> Settings:
     """Carga la configuración desde variables de entorno / archivo .env."""
-    if env_file is None:
-        load_dotenv()
-    elif Path(env_file).exists():
-        load_dotenv(env_file)
+    path = _resolve_env_file(env_file)
+    if path is not None:
+        load_dotenv(path)
 
     base_url = os.environ.get("ORFEO_BASE_URL", "").strip()
     user = os.environ.get("ORFEO_USER", "").strip()
